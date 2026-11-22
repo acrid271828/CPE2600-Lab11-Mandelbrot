@@ -1,6 +1,7 @@
 
 typedef struct {
     char outfile[30];
+	int threads;
 	double xcenter;
 	double ycenter;
 	double xscale;

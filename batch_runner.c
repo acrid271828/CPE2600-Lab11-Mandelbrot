@@ -17,22 +17,31 @@
 // A slight modification Myrberg-Feigenbaum point (x= -1.401155189116)
 #define FOCAL_X -1.40116569029
 #define DEFAULT_SCALE 4
-#define DECAY_RATE .65
+#define DECAY_RATE .75
 #define DEFAULT_N_PROCS 1
+#define DEFAULT_N_THREADS 1
 #define N_IMGS 50
 #define VIDEO_LENGTH 5
 
 int main(int argc, char* argv[]){
     const int n_procs = getopt(argc, argv, "p:") != -1 ?
         atoi(optarg) : DEFAULT_N_PROCS;
+    const int n_threads = getopt(argc, argv, "t:") != -1 ?
+        atoi(optarg) : DEFAULT_N_PROCS;   
     if (n_procs <= 0){
         printf("Number of processes must be positive (is %d)\n", n_procs);
         exit(1);
     }
+    if (n_threads <= 0){
+        printf("Number of threads must be positive (is %d)\n", n_threads);
+        exit(1);
+    }
+
     sem_t* active_procs = mmap(NULL, sizeof(sem_t), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
     sem_init(active_procs, 1, n_procs);
     MandelSpecs specs = {
         .outfile = "mandel.jpg",
+        .threads = n_threads,
         .xcenter = 0,
         .ycenter = 0,
         .xscale = DEFAULT_SCALE / DECAY_RATE ,
@@ -65,7 +74,7 @@ int main(int argc, char* argv[]){
     char command[256];
     int framerate = N_IMGS / VIDEO_LENGTH;
 
-    sprintf(command, "ffmpeg -framerate %d -i imgs/mandel-%cd.jpg -r %d mandel%dfps.mpg",
+    sprintf(command, "ffmpeg -framerate %d -i imgs/mandel-%cd.jpg -frames:v %d -c:v libx264 mandel%dfps.mp4",
                 framerate, '%', N_IMGS, framerate);
 
     system(command);

@@ -9,14 +9,23 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <pthread.h>
 #include "jpegrw.h"
 #include "mandel.h"
+
+typedef struct {
+	MandelSpecs specs;
+	int img_ystart;
+	int img_yend;
+	imgRawImage* image;
+} MandelOrder;
 
 // local routines
 static int iteration_to_color( int i, int max );
 static int iterations_at_point( double x, double y, int max );
-static void compute_image( imgRawImage *img, double xmin, double xmax,
+static void compute_image( imgRawImage *img, int img_ymin, int img_ymax, double xmin, double xmax,
 									double ymin, double ymax, int max );
+static void* compute_fragment(void* mandel_order);
 
 
 int generate(MandelSpecs specs)
@@ -34,8 +43,31 @@ int generate(MandelSpecs specs)
 	// Fill it with a black
 	setImageCOLOR(img,0);
 
-	// Compute the Mandelbrot image
-	compute_image(img,specs.xcenter-specs.xscale/2,specs.xcenter+specs.xscale/2,specs.ycenter-specs.yscale/2,specs.ycenter+specs.yscale/2,specs.max);
+	MandelOrder orders[specs.threads];
+	pthread_t threads[specs.threads];
+
+	
+	for(int i = 0; i < specs.threads; i++){
+		// computed every time to handle varying lengths non-factor divisors
+		// (e.g. 1000/7: some get 142px; some get 143px)
+		int start = (specs.image_height * i) / specs.threads;
+		int end = (specs.image_height * (i+1)) / specs.threads;
+
+		MandelOrder order = {
+			.specs = specs,
+			.img_ystart = start,
+			.img_yend = end,
+			.image = img,
+		};
+		orders[i] = order;
+
+		
+		pthread_create(threads + i, NULL, &compute_fragment, orders + i);
+	}
+
+	for(int i = 0; i < specs.threads; i++){
+		pthread_join(threads[i], NULL);
+	}
 
 	// Save the image in the stated file.
 	storeJpegImageFile(img,specs.outfile);
@@ -46,7 +78,19 @@ int generate(MandelSpecs specs)
 	return 0;
 }
 
-
+/*
+Fill a horizontal slice of an image as specified by struct MandelOrder
+*/
+void* compute_fragment(void* mandel_order){
+	
+	MandelOrder* order = (MandelOrder*) mandel_order;
+	MandelSpecs specs = order->specs;
+	compute_image(order->image, order->img_ystart, order->img_yend,
+		specs.xcenter-specs.xscale/2,specs.xcenter+specs.xscale/2,
+		specs.ycenter-specs.yscale/2,specs.ycenter+specs.yscale/2,
+		specs.max);
+	return NULL;
+}
 
 
 /*
@@ -80,7 +124,7 @@ Compute an entire Mandelbrot image, writing each point to the given bitmap.
 Scale the image to the range (xmin-xmax,ymin-ymax), limiting iterations to "max"
 */
 
-void compute_image(imgRawImage* img, double xmin, double xmax, double ymin, double ymax, int max )
+void compute_image(imgRawImage* img, int img_ymin, int img_ymax, double xmin, double xmax, double ymin, double ymax, int max )
 {
 	int i,j;
 
@@ -89,7 +133,7 @@ void compute_image(imgRawImage* img, double xmin, double xmax, double ymin, doub
 
 	// For every pixel in the image...
 
-	for(j=0;j<height;j++) {
+	for(j=img_ymin;j<img_ymax;j++) {
 
 		for(i=0;i<width;i++) {
 
