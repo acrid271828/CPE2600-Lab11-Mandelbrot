@@ -3,4 +3,5 @@
 mandel
 *.jpg
 *.mp4
+*.mpg
 !mandel40fps.mp4
