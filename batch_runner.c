@@ -24,10 +24,20 @@
 #define VIDEO_LENGTH 5
 
 int main(int argc, char* argv[]){
-    const int n_procs = getopt(argc, argv, "p:") != -1 ?
-        atoi(optarg) : DEFAULT_N_PROCS;
-    const int n_threads = getopt(argc, argv, "t:") != -1 ?
-        atoi(optarg) : DEFAULT_N_PROCS;   
+    int c;
+    int n_procs = DEFAULT_N_PROCS;
+    int n_threads = DEFAULT_N_PROCS;   
+    while((c = getopt(argc,argv,"p:t:"))!=-1) {
+        switch(c) {
+            case 'p':
+                n_procs = atoi(optarg);
+                break;
+            case 't':
+                n_threads = atoi(optarg);
+                break;
+        }
+    }
+    
     if (n_procs <= 0){
         printf("Number of processes must be positive (is %d)\n", n_procs);
         exit(1);
